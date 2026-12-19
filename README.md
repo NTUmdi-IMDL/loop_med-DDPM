@@ -98,11 +98,11 @@ python prep/download_wmh.py data/WMH          # T1, FLAIR and lesion labels (abo
 python prep/wmh.py data/WMH data/data_flair    # preprocessing
 ```
 
-The split is the official test set, with six official training cases (two per scanner) for validation; it is the same
-as in [W4](https://github.com/NTUmdi-IMDL/W4). Preprocessing follows W4: 1 mm in-plane (3 mm slices kept), head mask
+The split is the official test set, with six official training cases (two per scanner) for validation.
+Preprocessing: 1 mm in-plane (3 mm slices kept), head mask
 from T1 only, T1 from its 0.5th–99.5th percentiles to [−1, 1], FLAIR divided by its 95th percentile, clipped to [0, 3]
 and mapped to [−1, 1]. [`prep/iso_wmh.json`](prep/iso_wmh.json) is the isotonic T1 → FLAIR intensity mapping of the
-diffusion start, fitted on the training cases (identical to W4's `baselines/meddpm/iso/wmh.json`).
+diffusion start, fitted on the training cases.
 
 ### 3. Training
 
@@ -145,7 +145,6 @@ The script copies the cloned files, or downloads them if they were not fetched.
 </table>
 
 - Each file is the `best.pt` of its run: the EMA weights (`ema`) at the lowest validation denoising loss.
-- The Med-DDPM baseline weights are downloaded by `wmh.py` from the W4 release.
 
 <details>
 <summary>MD5 checksums</summary>
@@ -170,7 +169,7 @@ python tools/paper_eval.py                                                    # 
 
 [`tools/paper_eval.py`](tools/paper_eval.py) scores the 110 test cases for the three seeds at 1, 5, 10 and 25 sampling
 steps, measures parameters, FLOPs, run time and peak memory of Med-DDPM, cWDM and our model on the same GPU, and
-re-runs Med-DDPM on the test set. The image metrics follow W4's `evaluation/wmh_image.py`:
+re-runs Med-DDPM on the test set. The image metrics:
 
 <table>
   <tr><th width="200" align="left">Metric</th><th width="570" align="left">Definition</th></tr>
@@ -224,7 +223,6 @@ The paper is submitted to IEEE EMBC 2027.
 
 ## Licence and acknowledgements
 
-GPL-3.0, as Med-DDPM, on which the model is built. The preprocessing in `prep/wmh.py` and the intensity mapping are
-taken from [W4](https://github.com/NTUmdi-IMDL/W4) (GPL-3.0). The sample images of the WMH Segmentation Challenge are
+GPL-3.0, as Med-DDPM, on which the model is built. The sample images of the WMH Segmentation Challenge are
 shown under its CC BY-NC 4.0 licence (Kuijf et al., *IEEE TMI* 2019). This work was supported in part by the National
 Science and Technology Council of Taiwan (114-2314-B-002-135-MY3).
