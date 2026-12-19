@@ -1,0 +1,236 @@
+# Few-Step Wavelet Diffusion with a Looped Transformer for Lightweight 3D MRI Translation
+
+Code for "Few-Step Wavelet Diffusion with a Looped Transformer for Lightweight 3D MRI Translation" (Chia-Hsuan Chang,
+Shao-Yang Hung, Zolnamar Dorjsembe, Furen Xiao), submitted to IEEE EMBC 2027.
+
+3D diffusion models can synthesise a missing MRI sequence, but every sampling step runs a large network on the whole
+volume. We cut both factors of the cost. The diffusion runs in the 3D Haar wavelet domain, a compact U-Net predicts the
+clean image, and one transformer block applied four times with shared weights (a looped transformer) adds global
+context at the 1/8 decoder scale. Sampling starts from a noised, intensity-mapped copy of the source image and takes
+five steps. On T1W → FLAIR translation (MICCAI WMH 2017, 110 test scans), the model needs 0.22 s and 0.7 GiB per volume
+on a consumer GPU.
+
+<p align="center"><img src="assets/fig1_overview.png" alt="Overview of the model" width="100%"></p>
+
+<p align="center"><a href="#synthetic-sample">Sample</a> · <a href="#results">Results</a> · <a href="#baselines">Baselines</a> · <a href="#usage">Usage</a> (<a href="#2-data">data</a>, <a href="#3-training">training</a>, <a href="#4-pretrained-checkpoints">checkpoints</a>, <a href="#5-evaluation">evaluation</a>, <a href="#6-numbers-and-figures-of-the-paper">figures</a>) · <a href="#citation">Citation</a></p>
+
+## Synthetic sample
+
+**T1W → FLAIR** (WMH 2017): the test case with the lowest error of our model (seed 42, five steps), in sagittal,
+coronal and axial views.
+
+<table>
+  <tr><th align="center">Input T1W</th><th align="center">Real FLAIR</th></tr>
+  <tr><td><img src="assets/demo/t1w2flair_input.gif" alt="input" width="100%"></td><td><img src="assets/demo/t1w2flair_real.gif" alt="real" width="100%"></td></tr>
+  <tr><th align="center">Ours (synthetic FLAIR, 0.22 s)</th><th align="center">Absolute error</th></tr>
+  <tr><td><img src="assets/demo/t1w2flair_ours.gif" alt="ours" width="100%"></td><td><img src="assets/demo/t1w2flair_error.gif" alt="error" width="100%"></td></tr>
+</table>
+
+FLAIR in units of its 95th percentile (0–1.3); error map 0–0.8. Made with
+[`paper/make_demo_gifs.py`](paper/make_demo_gifs.py).
+
+## Results
+
+WMH 2017 test set (110 scans, five scanners, two of them not seen in training). Image metrics inside the head mask,
+FLAIR in units of its 95th percentile. Ours: mean ± SD over three training seeds. Cost per volume on one RTX 5070.
+
+<table>
+  <tr><th width="150" align="left">Method</th><th width="80" align="center">Params (M)</th><th width="60" align="center">NFE</th><th width="80" align="center">TFLOPs</th><th width="80" align="center">Time (s)</th><th width="110" align="center">MAE ↓</th><th width="110" align="center">PSNR (dB) ↑</th><th width="110" align="center">SSIM ↑</th><th width="110" align="center">Lesion MAE ↓</th></tr>
+  <tr><td align="left">Med&#8209;DDPM</td><td align="center">39.8</td><td align="center">226</td><td align="center">1,119</td><td align="center">48.7</td><td align="center">0.1146</td><td align="center">25.53</td><td align="center">0.705</td><td align="center">0.254</td></tr>
+  <tr><td align="left">cWDM</td><td align="center">20.4</td><td align="center">1000</td><td align="center">1,827</td><td align="center">109.8</td><td align="center">0.1114</td><td align="center">25.76</td><td align="center">0.721</td><td align="center"><b>0.206</b></td></tr>
+  <tr><td align="left">AsynDiff</td><td align="center" colspan="4">not measured</td><td align="center">0.1180</td><td align="center">25.23</td><td align="center">0.686</td><td align="center">0.229</td></tr>
+  <tr><td align="left"><b>Ours</b></td><td align="center"><b>22.3</b></td><td align="center"><b>5</b></td><td align="center"><b>5.5</b></td><td align="center"><b>0.22</b></td><td align="center"><b>0.1000</b> ± 0.0004</td><td align="center"><b>26.45</b> ± 0.03</td><td align="center"><b>0.746</b> ± 0.0005</td><td align="center">0.208 ± 0.004</td></tr>
+</table>
+
+- Peak inference memory: 0.7 GiB (Med-DDPM 3.0 GiB, cWDM 1.6 GiB).
+- Against a re-run of Med-DDPM with the same protocol (25.50 dB), our model had a higher PSNR in 99% of the test cases
+  and a lower lesion MAE in 73% (paired Wilcoxon, p < 0.001 for both).
+- PSNR and SSIM were higher than those of Med-DDPM on all five scanners, including the two unseen ones.
+
+<details>
+<summary>Qualitative results and the effect of the number of sampling steps</summary>
+<br>
+<p align="center"><img src="assets/fig2_qualitative.png" alt="Two test cases" width="100%"></p>
+
+Two test cases, chosen by rule: the case whose PSNR is closest to the median (top) and the case with the most lesion
+voxels (bottom). Blue contour: lesion annotation. Numbers: PSNR of the volume.
+
+<p align="center"><img src="assets/fig3_cost_steps.png" alt="Cost and number of steps" width="55%"></p>
+
+(a) PSNR versus computation per volume. (b, c) PSNR and lesion MAE versus the number of sampling steps. One step gives
+the highest PSNR but fades the lesions; five steps recover most of the lesion accuracy.
+
+</details>
+
+## Baselines
+
+<table>
+  <tr><th width="110" align="left">Method</th><th width="600" align="left">Paper</th><th width="130" align="center">Code</th></tr>
+  <tr><td align="left">Med&#8209;DDPM</td><td align="left">Dorjsembe et al., <a href="https://doi.org/10.1109/JBHI.2024.3385504">Conditional Diffusion Models for Semantic 3D Brain MRI Synthesis</a>, IEEE JBHI 2024</td><td align="center"><a href="https://github.com/mobaidoctor/med-ddpm">official</a></td></tr>
+  <tr><td align="left">cWDM</td><td align="left">Friedrich et al., <a href="https://doi.org/10.1007/978-3-032-31709-4_45">cWDM: Conditional Wavelet Diffusion Models for Cross-Modality 3D Medical Image Synthesis</a>, BraTS 2024 (LNCS 15354)</td><td align="center"><a href="https://github.com/pfriedri/cwdm">official</a></td></tr>
+  <tr><td align="left">AsynDiff</td><td align="left">Han et al., <a href="https://doi.org/10.1007/978-3-032-38189-7_3">AsynDiff: Asynchronous-Timestep Diffusion with Noise-Aware Attention for Multi-Sequence MRI Synthesis</a>, MICCAI 2026</td><td align="center">official</td></tr>
+</table>
+
+All baselines were trained on the same split and scored with the same evaluation code. Med-DDPM is the WMH checkpoint
+of the [W4 release](https://github.com/NTUmdi-IMDL/W4/releases/tag/checkpoints) (sampling from t* = 225 with the same
+intensity-mapped start as ours, 226 steps). cWDM was reduced to 20.4M parameters (base width 32) and sampled with
+its 1000 steps.
+
+## Usage
+
+### 1. Installation
+
+```bash
+git clone --recursive https://github.com/NTUmdi-IMDL/loop_med-DDPM
+cd loop_med-DDPM
+pip install -r requirements.txt
+```
+
+`--recursive` also fetches two unchanged upstream repositories as submodules:
+[Med-DDPM](https://github.com/mobaidoctor/med-ddpm) (`med-ddpm/`, commit `2b14ee6`, whose 3D U-Net we build on) and
+[cWDM](https://github.com/pfriedri/cwdm) (`third_party/cwdm/`, commit `1e4a1e5`, only for its cost measurement).
+Training and inference need a CUDA GPU; we used one RTX 5070 (12 GB) with bfloat16.
+
+### 2. Data
+
+<table>
+  <tr><th width="200" align="left">Data set</th><th width="130" align="center">Website</th><th width="110" align="center">Download</th><th width="60" align="center">Train</th><th width="50" align="center">Val</th><th width="50" align="center">Test</th><th width="170" align="center">Split (CSV)</th></tr>
+  <tr><td align="left">MICCAI WMH 2017</td><td align="center"><a href="https://wmh.isi.uu.nl/">wmh.isi.uu.nl</a></td><td align="center"><a href="https://doi.org/10.34894/AECRSD">DataverseNL</a></td><td align="center">54</td><td align="center">6</td><td align="center">110</td><td align="center"><a href="prep/wmh2017.csv">wmh2017.csv</a></td></tr>
+</table>
+
+```bash
+python prep/download_wmh.py data/WMH          # T1, FLAIR and lesion labels (about 1.7 GB), SHA-1 checked
+python prep/wmh.py data/WMH data/data_flair    # preprocessing
+```
+
+The split is the official test set, with six official training cases (two per scanner) for validation; it is the same
+as in [W4](https://github.com/NTUmdi-IMDL/W4). Preprocessing follows W4: 1 mm in-plane (3 mm slices kept), head mask
+from T1 only, T1 from its 0.5th–99.5th percentiles to [−1, 1], FLAIR divided by its 95th percentile, clipped to [0, 3]
+and mapped to [−1, 1]. [`prep/iso_wmh.json`](prep/iso_wmh.json) is the isotonic T1 → FLAIR intensity mapping of the
+diffusion start, fitted on the training cases (identical to W4's `baselines/meddpm/iso/wmh.json`).
+
+### 3. Training
+
+```bash
+python wmh.py train --place dec8 --loops 4 --step-aware --seed 42 \
+    --wave --pred x0 --deep 128 --lr-end 1e-5 --patch 96,240,240 --steps 50000 --stop-at 25000 \
+    --probe-every 2500 --ddim 5 --ddpm 1,5,25 --out runs/v2
+```
+
+<table>
+  <tr><th width="210" align="left">Option</th><th width="560" align="left">Meaning</th></tr>
+  <tr><td><code>--wave</code></td><td>Diffusion in the single-level 3D Haar wavelet domain</td></tr>
+  <tr><td><code>--deep 128</code></td><td>Compact U-Net: 64, 128, 192, 128 channels (Med-DDPM: 256 at the deepest level)</td></tr>
+  <tr><td><code>--place dec8 --loops 4 --step-aware</code></td><td>Looped transformer after the first 1/8-scale decoder block, 4 loops with shared weights, loop-index embedding and learned step size</td></tr>
+  <tr><td><code>--place none</code></td><td>The same model without the looped transformer</td></tr>
+  <tr><td><code>--pred x0</code></td><td>The network predicts the clean image (L1 loss)</td></tr>
+  <tr><td><code>--steps 50000 --stop-at 25000</code></td><td>Cosine learning-rate schedule over 50k iterations (10<sup>−4</sup> → 10<sup>−5</sup>), stopped at 25k</td></tr>
+</table>
+
+The checkpoint with the lowest validation denoising loss is saved as `runs/v2/<run>/best.pt`. The paper uses seeds 42,
+43 and 44. [`scripts/reproduce.sh`](scripts/reproduce.sh) (Linux) and [`scripts/reproduce.bat`](scripts/reproduce.bat)
+(Windows) run everything from the download to the figures; one training run takes 1–2 h on an RTX 5070.
+
+### 4. Pretrained checkpoints
+
+Six files (about 525 MB) in [`checkpoints/`](checkpoints), stored with Git LFS. `git clone` fetches them when
+[Git LFS](https://git-lfs.com) is installed; to clone without them, set `GIT_LFS_SKIP_SMUDGE=1`.
+
+```bash
+python scripts/get_checkpoints.py              # puts them in runs/v2/<run>/best.pt, MD5 checked
+```
+
+The script copies the cloned files, or downloads them if they were not fetched.
+
+<table>
+  <tr><th width="160" align="left">Seed</th><th width="250" align="center">Ours (looped transformer)</th><th width="250" align="center">Without the loop</th></tr>
+  <tr><td>42</td><td align="center"><a href="checkpoints/wmh_loop_s42.pt">wmh_loop_s42.pt</a>, 89 MB</td><td align="center"><a href="checkpoints/wmh_noloop_s42.pt">wmh_noloop_s42.pt</a>, 86 MB</td></tr>
+  <tr><td>43</td><td align="center"><a href="checkpoints/wmh_loop_s43.pt">wmh_loop_s43.pt</a>, 89 MB</td><td align="center"><a href="checkpoints/wmh_noloop_s43.pt">wmh_noloop_s43.pt</a>, 86 MB</td></tr>
+  <tr><td>44</td><td align="center"><a href="checkpoints/wmh_loop_s44.pt">wmh_loop_s44.pt</a>, 89 MB</td><td align="center"><a href="checkpoints/wmh_noloop_s44.pt">wmh_noloop_s44.pt</a>, 86 MB</td></tr>
+</table>
+
+- Each file is the `best.pt` of its run: the EMA weights (`ema`) at the lowest validation denoising loss.
+- The Med-DDPM baseline weights are downloaded by `wmh.py` from the W4 release.
+
+<details>
+<summary>MD5 checksums</summary>
+
+```
+9144d12eb98bdd267380add38ca9cc2a  wmh_loop_s42.pt
+3100033b3c008a28dddfe85519c38114  wmh_loop_s43.pt
+0517eef620756dab989ac0a98366daa9  wmh_loop_s44.pt
+3f9bb89ccfb7fc96166d6c649d19a81d  wmh_noloop_s42.pt
+82595d7895dbb3504088a48452a0bf78  wmh_noloop_s43.pt
+1fc5391f48f188dc386f6b4d63d4011c  wmh_noloop_s44.pt
+```
+
+</details>
+
+### 5. Evaluation
+
+```bash
+python tools/paper_eval.py --quick --skip-meddpm-all --out runs/paper_quick   # 2 cases, checks that it runs
+python tools/paper_eval.py                                                    # 2-3 h, results in runs/paper/
+```
+
+[`tools/paper_eval.py`](tools/paper_eval.py) scores the 110 test cases for the three seeds at 1, 5, 10 and 25 sampling
+steps, measures parameters, FLOPs, run time and peak memory of Med-DDPM, cWDM and our model on the same GPU, and
+re-runs Med-DDPM on the test set. The image metrics follow W4's `evaluation/wmh_image.py`:
+
+<table>
+  <tr><th width="200" align="left">Metric</th><th width="570" align="left">Definition</th></tr>
+  <tr><td>MAE, PSNR</td><td>Inside the head mask, FLAIR in P95 units x = (v + 1) / 2 × 3; PSNR = 10 log<sub>10</sub>(9 / MSE)</td></tr>
+  <tr><td>SSIM</td><td>3D SSIM, Gaussian window σ = 1.5, data range 3, averaged over the head mask</td></tr>
+  <tr><td>Lesion MAE</td><td>MAE over the annotated WMH voxels (label 1)</td></tr>
+  <tr><td>Cost</td><td>Parameters, network evaluations (NFE), FLOPs per volume (1 MAC = 2 FLOPs), time and peak memory per volume</td></tr>
+</table>
+
+Sampling for evaluation: DDPM (η = 1) from t* = 225, five steps at t = 225, 169, 112, 56, 0, per-case noise seed
+1000 + case index.
+
+### 6. Numbers and figures of the paper
+
+```bash
+python paper/make_numbers.py runs/paper/test_scores.csv runs/paper/bench.csv paper/numbers.tex
+python paper/fig2_qualitative.py data/data_flair runs/paper paper/fig2_qualitative.pdf
+python paper/fig3_cost_steps.py runs/paper/test_scores.csv runs/paper/bench.csv paper/fig3_cost_steps.pdf
+```
+
+The image metrics of cWDM and AsynDiff, and of Med-DDPM in Table I, are the values of the shared WMH evaluation table
+(same split and evaluation code); they are written in `paper/make_numbers.py`.
+
+## Files
+
+<table>
+  <tr><th width="230" align="left">Path</th><th width="540" align="left">Content</th></tr>
+  <tr><td><code>wmh.py</code></td><td>Training, validation sampling and scoring on WMH 2017</td></tr>
+  <tr><td><code>loopddpm/loop_net.py</code></td><td>Wavelet U-Net with the step-aware looped transformer</td></tr>
+  <tr><td><code>loopddpm/looped_unet.py</code></td><td>Transformer block and 3D sinusoidal position code</td></tr>
+  <tr><td><code>prep/</code></td><td>Download, preprocessing, split and intensity mapping</td></tr>
+  <tr><td><code>tools/paper_eval.py</code></td><td>Test-set evaluation and cost measurement</td></tr>
+  <tr><td><code>paper/</code></td><td>Numbers and figures of the paper</td></tr>
+  <tr><td><code>checkpoints/</code></td><td>Trained weights (Git LFS)</td></tr>
+  <tr><td><code>scripts/</code></td><td>Checkpoint set-up and the full pipeline</td></tr>
+</table>
+
+## Citation
+
+The paper is submitted to IEEE EMBC 2027.
+
+```bibtex
+@inproceedings{chang2027loopwavelet,
+  title     = {Few-Step Wavelet Diffusion with a Looped Transformer for Lightweight 3D {MRI} Translation},
+  author    = {Chang, Chia-Hsuan and Hung, Shao-Yang and Dorjsembe, Zolnamar and Xiao, Furen},
+  booktitle = {Annual International Conference of the IEEE Engineering in Medicine and Biology Society (EMBC)},
+  year      = {2027},
+  note      = {Submitted}
+}
+```
+
+## Licence and acknowledgements
+
+GPL-3.0, as Med-DDPM, on which the model is built. The preprocessing in `prep/wmh.py` and the intensity mapping are
+taken from [W4](https://github.com/NTUmdi-IMDL/W4) (GPL-3.0). The sample images of the WMH Segmentation Challenge are
+shown under its CC BY-NC 4.0 licence (Kuijf et al., *IEEE TMI* 2019). This work was supported in part by the National
+Science and Technology Council of Taiwan (114-2314-B-002-135-MY3). Claude (Anthropic) assisted with the organisation
+and documentation of this repository.

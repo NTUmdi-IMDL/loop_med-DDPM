@@ -1,0 +1,6 @@
+[submodule "med-ddpm"]
+	path = med-ddpm
+	url = https://github.com/mobaidoctor/med-ddpm
+[submodule "third_party/cwdm"]
+	path = third_party/cwdm
+	url = https://github.com/pfriedri/cwdm
