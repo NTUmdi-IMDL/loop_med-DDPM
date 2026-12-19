@@ -6,7 +6,7 @@ otherwise they are downloaded from GitHub. Each file is checked against its MD5.
     python scripts/get_checkpoints.py --ours     # only the three seeds of our model
 
 While the repository is private, set GITHUB_TOKEN to a token that can read it.
-The Med-DDPM baseline weights are downloaded by wmh.py itself from the W4 release.
+The Med-DDPM baseline weights are downloaded by wmh.py itself (WEIGHT_URL in wmh.py).
 """
 import argparse
 import hashlib

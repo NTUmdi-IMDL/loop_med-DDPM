@@ -1,5 +1,5 @@
 """
-可以選擇 loop 位置的 Med-DDPM U-Net，設定對齊 W4 repo 的 Med-DDPM baseline。
+可以選擇 loop 位置的 Med-DDPM U-Net，設定對齊 Med-DDPM baseline。
 
     none : 原版 Med-DDPM（bottleneck 用原本的 attention），作為 baseline
     mid  : loop 放在 bottleneck（解析度 1/16），取代原本的 attention

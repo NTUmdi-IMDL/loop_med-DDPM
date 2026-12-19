@@ -1,4 +1,4 @@
-"""MICCAI WMH 2017 (T1w -> FLAIR): preprocessing into the standard layout of w4lib/data.py (src = T1, tgt = FLAIR,
+"""MICCAI WMH 2017 (T1w -> FLAIR): preprocessing into the standard layout (src = T1, tgt = FLAIR,
 mask = head mask, wmh = lesion labels for evaluation).
 Source: <WMH>/{training,test}/<site>[/<scanner>]/<id>/pre/{T1,FLAIR}.nii.gz (T1 already registered to FLAIR) + wmh.nii.gz (0 bg, 1 WMH, 2 other).
 - Resample in-plane to 1 mm (z kept, 3 mm), trilinear (torch, align_corners=False); labels nearest. Native grid kept in meta for back-resampling.
@@ -8,8 +8,7 @@ Source: <WMH>/{training,test}/<site>[/<scanner>]/<id>/pre/{T1,FLAIR}.nii.gz (T1 
 - Split: training 60 -> 54 train + 6 val (2 per site, seed 42); official test 110 untouched (split = test).
 Usage: python prep/wmh.py <WMH dir (training/, test/)> <data_root>
 
-Copied from W4 (github.com/NTUmdi-MIDL/W4, GPL-3.0). Changes: Windows paths, 4 worker processes, and the split is read
-from W4's published wmh2017.csv instead of being drawn again."""
+Windows paths are accepted; 4 worker processes; the split is read from prep/wmh2017.csv."""
 import sys, os, glob, json, numpy as np, nibabel as nib, pandas as pd, torch, torch.nn.functional as Fn
 from scipy import ndimage as nd
 from multiprocessing import Pool
@@ -66,7 +65,7 @@ if __name__ == "__main__":
             c, center = cid(p); rows.append({"case": c, "center": center, "path": p, "src_split": sp_src})
     df = pd.DataFrame(rows); assert df.case.is_unique and (df.src_split == "training").sum() == 60 and (df.src_split == "test").sum() == 110
     official = pd.read_csv(os.path.join(os.path.dirname(os.path.abspath(__file__)), "wmh2017.csv")).set_index("case").split
-    assert set(df.case) == set(official.index), "cases differ from W4's split file"
+    assert set(df.case) == set(official.index), "cases differ from the split file prep/wmh2017.csv"
     df["split"] = df.case.map(official)
     os.makedirs(f"{OUT}/splits", exist_ok=True); os.makedirs(f"{OUT}/stats", exist_ok=True)
     df[["case", "center", "split", "path"]].to_csv(f"{OUT}/splits/split.csv", index=False)

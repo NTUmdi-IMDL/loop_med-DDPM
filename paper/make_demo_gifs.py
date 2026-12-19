@@ -1,5 +1,5 @@
 """Animated demo for the README: sagittal, coronal and axial slices swept through one WMH test case
-(input T1, real FLAIR, our prediction, absolute error), in the format of the W4 repository.
+(input T1, real FLAIR, our prediction, absolute error).
 Usage: python paper/make_demo_gifs.py <data_root> <pred_dir> <case> <out_dir> [prefix]
 <pred_dir>/<case>.npy is a prediction written by tools/paper_eval.py (e.g. runs/paper/pred_ours_s42)."""
 import sys

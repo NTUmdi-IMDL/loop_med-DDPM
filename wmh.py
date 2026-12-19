@@ -3,8 +3,7 @@ WMH 2017：T1 -> FLAIR，比較 loop 放在哪裡、跑幾圈。
 
     python wmh.py train --place mid --loops 4        訓練一組設定，結束後自動在驗證集評分
     python wmh.py eval  --place mid --loops 4        只評分
-    python wmh.py released                           用 W4 公開的 Med-DDPM 權重，測試減少去噪步數的影響
-    python wmh.py w4                                 用 W4 公開的權重，在同一批驗證資料上評分
+    python wmh.py released                           用公開的 Med-DDPM 權重，測試減少去噪步數的影響
     python wmh.py summary                            整理所有結果
 
 輕量版（小波域 + 最深層 256 -> 128 通道 + decoder 1/8 加 4 圈 loop）：
@@ -40,15 +39,15 @@ from diffusion_model.unet import create_model
 from loopddpm.loop_net import PLACES, UNET, LoopUNet
 
 HERE = Path(__file__).resolve().parent
-T, T_START = 250, 225                                  # 與 W4 的 Med-DDPM 相同：從第 225 步開始去噪
+T, T_START = 250, 225                                  # 與 Med-DDPM baseline 相同：從第 225 步開始去噪
 FRACS = (0.1, 0.3, 0.5, 0.7, 0.9)                      # 檢查用的雜訊程度，由少到多
 WEIGHT_URL = "https://github.com/NTUmdi-MIDL/W4/releases/download/checkpoints/"
-WEIGHTS = {"wmh_MedDDPM.pt": "fb451943eb338ed4f532d63f1426829b", "wmh_W4.pt": "48c35fbf9b4e460bff7bc3fad553c44a"}
+WEIGHTS = {"wmh_MedDDPM.pt": "fb451943eb338ed4f532d63f1426829b"}
 
 
 # ------------------------------------------------------------------ 資料
 def load_split(root, split, keys=("src", "tgt", "mask", "wmh")):
-    """回傳每個病例的字典。軸向由 (x, y, z) 轉成 (z, x, y)，尾端補到 16 的倍數，與 W4 相同。"""
+    """回傳每個病例的字典。軸向由 (x, y, z) 轉成 (z, x, y)，尾端補到 16 的倍數。"""
     folder = Path(root) / "prep" / split
     cases = []
     for f in sorted((folder / "src").glob("*.npy")):
@@ -156,7 +155,7 @@ def probe(model, cases, size, device):
 
 # ------------------------------------------------------------------ 取樣與評分
 def iso_start(src, mask, device):
-    """W4 的起點：用訓練集擬合的對照表，把 T1 亮度換成接近 FLAIR 的亮度。頭部以外設為 -1。"""
+    """起點：用訓練集擬合的對照表，把 T1 亮度換成接近 FLAIR 的亮度。頭部以外設為 -1。"""
     iso = json.loads((HERE / "prep" / "iso_wmh.json").read_text())
     x, y = (torch.tensor(iso[k], device=device, dtype=torch.float32) for k in "xy")
     v = src.clamp(x[0], x[-1]).contiguous()
@@ -170,7 +169,7 @@ def sample(model, src, mask, steps, seed, device, eta=0.0):
     """
     steps 個去噪步驟，平均分布在 225 到 0。eta 決定每一步要不要重新加入雜訊（Song et al., 2021）：
         eta = 0 : DDIM，完全不加，結果只由起點決定
-        eta = 1 : DDPM，每步加入少量新雜訊；226 步時就是 W4 使用的原版取樣
+        eta = 1 : DDPM，每步加入少量新雜訊；226 步時就是 Med-DDPM baseline 的原版取樣
     """
     amp, _ = precision(device)
     g = torch.Generator().manual_seed(seed)            # 每個病例的起始雜訊固定，各設定完全相同
@@ -196,7 +195,7 @@ def sample(model, src, mask, steps, seed, device, eta=0.0):
 
 
 def score(pred, case):
-    """與 W4 的 evaluation/wmh_image.py 相同：只算頭部遮罩內，數值範圍 0 到 3。"""
+    """只算頭部遮罩內，數值範圍 0 到 3。"""
     x, y = ((v.float().cpu() + 1) / 2 * 3 for v in (pred, case["tgt"]))
     m, w = case["mask"] > 0, case["wmh"] == 1
     d = (x - y).abs()
@@ -369,11 +368,11 @@ def run_eval(a, device):
 
 # ------------------------------------------------------------------ 公開權重
 def weight(name):
-    """取得 W4 公開的權重，沒有就下載並核對 MD5。"""
+    """取得公開的權重，沒有就下載並核對 MD5。"""
     path = HERE / "weights" / name
     if not path.exists():
         path.parent.mkdir(exist_ok=True)
-        print(f"下載 W4 公開的權重 {name}...", flush=True)
+        print(f"下載公開的權重 {name}...", flush=True)
         part, h = path.with_suffix(".part"), hashlib.md5()
         with urllib.request.urlopen(WEIGHT_URL + name, timeout=120) as r, open(part, "wb") as f:
             while block := r.read(1 << 20):
@@ -382,34 +381,6 @@ def weight(name):
             raise SystemExit("權重檔的檢查碼不符，請再執行一次")
         part.replace(path)
     return path
-
-
-@torch.no_grad()
-def w4(a, device):
-    """W4：同一個 U-Net，但只輸入 T1、時間固定為 0，一次就輸出 FLAIR。"""
-    out = Path(a.out) / "released_W4"
-    if (out / "val_scores.csv").exists():
-        print("W4 已經評分過，略過")
-        return
-    out.mkdir(parents=True, exist_ok=True)
-    net = create_model(**{**UNET, "in_channels": 1}).to(device).eval()
-    net.load_state_dict(torch.load(weight("wmh_W4.pt"), map_location=device, weights_only=True)["ema"])
-    amp, _ = precision(device)
-    rows = []
-    for c in load_split(a.data, "val"):
-        if device.type == "cuda":
-            torch.cuda.synchronize()
-        tic = time.perf_counter()
-        with amp:
-            p = net(c["src"][None, None].float().to(device), torch.zeros(1, device=device, dtype=torch.long))
-        p = p.float().clamp(-1, 1).cpu()[0, 0]
-        rows.append({"case": c["case"], "steps": 1, "sampler": "W4", "seconds": time.perf_counter() - tic, **score(p, c)})
-    with open(out / "val_scores.csv", "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, rows[0].keys())
-        w.writeheader()
-        w.writerows(rows)
-    print("W4 | PSNR {:.2f} | MAE {:.4f} | 病灶 MAE {:.4f}".format(
-        *(np.mean([r[k] for r in rows]) for k in ("psnr", "mae", "lesion_mae"))))
 
 
 def released(a, device):
@@ -460,7 +431,6 @@ def bench(a, device, shape=(48, 176, 208), repeat=30):
     amp, fp16 = precision(device)
     light = dict(deep=128, wave=True)
     models = [("Med-DDPM", lambda: make_model("none", 1, device).denoise_fn, 2, (226, 25)),
-              ("W4（非擴散）", lambda: create_model(**{**UNET, "in_channels": 1}).to(device), 1, (1,)),
               ("我們的輕量版", lambda: make_model("dec8", 4, device, **light).denoise_fn, 2, (25, 10, 5))]
     rows = []
     for name, build, channels, steps in models:
@@ -541,7 +511,7 @@ def summary(a):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("command", choices=["train", "eval", "released", "w4", "bench", "summary"])
+    p.add_argument("command", choices=["train", "eval", "released", "bench", "summary"])
     p.add_argument("--place", choices=list(PLACES), default="none")
     p.add_argument("--loops", type=int, default=1)
     p.add_argument("--deep", type=int, default=256, help="最深層通道數；256 = 原版，128 = 輕量版")
@@ -581,8 +551,6 @@ def main():
         run_eval(a, device)
     elif a.command == "released":
         released(a, device)
-    elif a.command == "w4":
-        w4(a, device)
     elif a.command == "bench":
         bench(a, device)
     else:

@@ -5,7 +5,7 @@ This script only imports wmh.py / loopddpm; it does not change them.
   python tools/paper_eval.py            # everything, results in runs/paper/
   python tools/paper_eval.py --quick    # 2 test cases, for checking that it runs
 
-Image metrics follow W4's evaluation/wmh_image.py (github.com/NTUmdi-IMDL/W4): on the preprocessing grid,
+Image metrics (same definitions as https://github.com/NTUmdi-IMDL/W4/blob/main/evaluation/wmh_image.py): on the preprocessing grid,
 FLAIR in P95 units x = (v + 1) / 2 * 3, inside the head mask: MAE, PSNR = 10 log10(9 / MSE),
 SSIM = 3D SSIM (Gaussian window sigma 1.5, truncate 3.5, population covariance, data range 3, outside-mask
 voxels set to 0) averaged over the mask, lesion MAE over WMH voxels (label 1).
@@ -34,7 +34,7 @@ OURS = {42: "wave_deep128_dec8_R4_x0_aware", 43: "wave_deep128_dec8_R4_x0_aware_
 NOLOOP = {42: "wave_deep128_none_x0", 43: "wave_deep128_none_x0_s43", 44: "wave_deep128_none_x0_s44"}
 
 
-# ------------------------------------------------------------------ metrics (W4 definitions)
+# ------------------------------------------------------------------ metrics
 def ssim_map(a, b, data_range=3.0, sigma=1.5, truncate=3.5):
     """Same arithmetic as skimage.metrics.structural_similarity(a, b, gaussian_weights=True, sigma=1.5,
     use_sample_covariance=False, data_range=3.0, full=True)[1]."""
@@ -74,7 +74,7 @@ def load_ours(folder, device, place="dec8", loops=4, aware=True):
 
 
 def load_meddpm(device):
-    """Released Med-DDPM of W4 (wmh_MedDDPM.pt), loaded exactly as wmh.released() does."""
+    """Released Med-DDPM (wmh_MedDDPM.pt), loaded exactly as wmh.released() does."""
     model = wmh.make_model("none", 1, device)
     state = torch.load(wmh.weight("wmh_MedDDPM.pt"), map_location="cpu", weights_only=True)["ema"]
     own = model.state_dict()
