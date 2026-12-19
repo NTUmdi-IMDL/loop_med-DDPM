@@ -227,5 +227,4 @@ The paper is submitted to IEEE EMBC 2027.
 GPL-3.0, as Med-DDPM, on which the model is built. The preprocessing in `prep/wmh.py` and the intensity mapping are
 taken from [W4](https://github.com/NTUmdi-IMDL/W4) (GPL-3.0). The sample images of the WMH Segmentation Challenge are
 shown under its CC BY-NC 4.0 licence (Kuijf et al., *IEEE TMI* 2019). This work was supported in part by the National
-Science and Technology Council of Taiwan (114-2314-B-002-135-MY3). Claude (Anthropic) assisted with the organisation
-and documentation of this repository.
+Science and Technology Council of Taiwan (114-2314-B-002-135-MY3).
