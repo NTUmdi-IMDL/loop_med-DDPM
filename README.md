@@ -71,11 +71,6 @@ the highest PSNR but fades the lesions; five steps recover most of the lesion ac
   <tr><td align="left">AsynDiff</td><td align="left">Han et al., <a href="https://doi.org/10.1007/978-3-032-38189-7_3">AsynDiff: Asynchronous-Timestep Diffusion with Noise-Aware Attention for Multi-Sequence MRI Synthesis</a>, MICCAI 2026</td><td align="center">official</td></tr>
 </table>
 
-All baselines were trained on the same split and scored with the same evaluation code. Med-DDPM is the WMH checkpoint
-of the [W4 release](https://github.com/NTUmdi-IMDL/W4/releases/tag/checkpoints) (sampling from t* = 225 with the same
-intensity-mapped start as ours, 226 steps). cWDM was reduced to 20.4M parameters (base width 32) and sampled with
-its 1000 steps.
-
 ## Usage
 
 ### 1. Installation
