@@ -49,6 +49,23 @@ FLAIR in units of its 95th percentile. Ours: mean ± SD over three training seed
   and a lower lesion MAE in 73% (paired Wilcoxon, p < 0.001 for both).
 - PSNR and SSIM were higher than those of Med-DDPM on all five scanners, including the two unseen ones.
 
+**Effect of the looped transformer.** The same model without the loop (`--place none`, 21.5M parameters, same seeds):
+
+<table>
+  <tr><th width="150" align="left">Model</th><th width="110" align="center">MAE ↓</th><th width="110" align="center">PSNR (dB) ↑</th><th width="110" align="center">SSIM ↑</th><th width="110" align="center">Lesion MAE ↓</th><th width="120" align="center">GFLOPs / NFE</th></tr>
+  <tr><td align="left">Without the loop</td><td align="center">0.1014</td><td align="center">26.36</td><td align="center">0.743</td><td align="center">0.211</td><td align="center">1,041</td></tr>
+  <tr><td align="left"><b>With the loop</b></td><td align="center"><b>0.1000</b></td><td align="center"><b>26.45</b></td><td align="center"><b>0.746</b></td><td align="center"><b>0.208</b></td><td align="center">1,097</td></tr>
+</table>
+
+With the loop, PSNR, SSIM and MAE were better in 80%, 87% and 86% of the test cases (paired Wilcoxon on case means over
+the three seeds, p < 1e-10) and for each seed. The lesion MAE difference was not significant (p = 0.08).
+
+**Number of steps.** Fixed on the six validation cases before testing (mean of three seeds): lesion MAE 0.220 (1 step),
+0.193 (5 steps), 0.192 (25 steps); PSNR 27.84, 27.52, 26.98 dB.
+
+**cWDM cost.** We used a base width of 32 (20.4M parameters, 1.83 TFLOPs per evaluation). The official width of 64 has
+81.5M parameters and 7.17 TFLOPs per evaluation at the same input size, so the table understates its cost.
+
 <details>
 <summary>Qualitative results and the effect of the number of sampling steps</summary>
 <br>
