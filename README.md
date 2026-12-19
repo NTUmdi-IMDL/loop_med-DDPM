@@ -3,11 +3,13 @@
 Code for "Few-Step Wavelet Diffusion with a Looped Transformer for Lightweight 3D MRI Translation" (Chia-Hsuan Chang,
 Shao-Yang Hung, Zolnamar Dorjsembe, Furen Xiao), submitted to IEEE EMBC 2027.
 
-3D diffusion models can synthesise a missing MRI sequence, but every sampling step runs a large network on the whole
-volume. We cut both factors of the cost. The diffusion runs in the 3D Haar wavelet domain, a compact U-Net predicts the
-clean image, and one transformer block applied four times with shared weights (a looped transformer) adds global
-context at the 1/8 decoder scale. Sampling starts from a noised, intensity-mapped copy of the source image and takes
-five steps. On T1W → FLAIR translation (MICCAI WMH 2017, 110 test scans), the model needs 0.22 s and 0.7 GiB per volume
+3D diffusion models can synthesise a missing MRI sequence, but each of their many sampling steps evaluates a large
+network on the whole volume. We reduce both the number of network evaluations (NFE) and the cost of one evaluation.
+The network operates on the coefficients of a single-level orthonormal 3D Haar transform, which halves each spatial
+dimension; because the transform is orthonormal, this is equivalent to diffusion on the Haar coefficients. A compact
+3D U-Net predicts the clean image, and a looped transformer, one block applied four times with shared weights,
+attends over all tokens at the 1/8 decoder scale. Sampling starts from a noised, intensity-mapped copy of the source
+image at t* = 225 and takes five steps. On T1W → FLAIR translation (MICCAI WMH 2017, 110 test scans), the model needs 0.22 s and 0.7 GiB per volume
 on a consumer GPU.
 
 <p align="center"><img src="assets/fig1_overview.png" alt="Overview of the model" width="100%"></p>
@@ -114,15 +116,17 @@ python wmh.py train --place dec8 --loops 4 --step-aware --seed 42 \
 
 <table>
   <tr><th width="210" align="left">Option</th><th width="560" align="left">Meaning</th></tr>
-  <tr><td><code>--wave</code></td><td>Diffusion in the single-level 3D Haar wavelet domain</td></tr>
+  <tr><td><code>--wave</code></td><td>The network operates on single-level orthonormal 3D Haar coefficients; the noise is added in image space, which is equivalent</td></tr>
   <tr><td><code>--deep 128</code></td><td>Compact U-Net: 64, 128, 192, 128 channels (Med-DDPM: 256 at the deepest level)</td></tr>
   <tr><td><code>--place dec8 --loops 4 --step-aware</code></td><td>Looped transformer after the first 1/8-scale decoder block, 4 loops with shared weights, loop-index embedding and learned step size</td></tr>
   <tr><td><code>--place none</code></td><td>The same model without the looped transformer</td></tr>
-  <tr><td><code>--pred x0</code></td><td>The network predicts the clean image (L1 loss)</td></tr>
+  <tr><td><code>--pred x0</code></td><td>The network predicts the clean image; L1 loss, plus an auxiliary L1 loss (weight 0.1) on a 1/4-resolution image predicted after each loop</td></tr>
+  <tr><td><code>--patch 96,240,240</code></td><td>Maximum crop (z, x, y); every padded WMH volume is smaller, so each step uses a whole volume</td></tr>
   <tr><td><code>--steps 50000 --stop-at 25000</code></td><td>Cosine learning-rate schedule over 50k iterations (10<sup>−4</sup> → 10<sup>−5</sup>), stopped at 25k</td></tr>
 </table>
 
-The checkpoint with the lowest validation denoising loss is saved as `runs/v2/<run>/best.pt`. The paper uses seeds 42,
+Every 2.5k steps, the EMA weights (decay 0.999) are scored by the denoising L1 loss on the validation scans at
+t = 25, 75, 125, 175 and 225 with fixed noise; the checkpoint with the lowest value is saved as `runs/v2/<run>/best.pt`. The paper uses seeds 42,
 43 and 44. [`scripts/reproduce.sh`](scripts/reproduce.sh) (Linux) and [`scripts/reproduce.bat`](scripts/reproduce.bat)
 (Windows) run everything from the download to the figures; one training run takes 1–2 h on an RTX 5070.
 
@@ -176,11 +180,12 @@ re-runs Med-DDPM on the test set. The image metrics:
   <tr><td>MAE, PSNR</td><td>Inside the head mask, FLAIR in P95 units x = (v + 1) / 2 × 3; PSNR = 10 log<sub>10</sub>(9 / MSE)</td></tr>
   <tr><td>SSIM</td><td>3D SSIM, Gaussian window σ = 1.5, data range 3, averaged over the head mask</td></tr>
   <tr><td>Lesion MAE</td><td>MAE over the annotated WMH voxels (label 1)</td></tr>
-  <tr><td>Cost</td><td>Parameters, network evaluations (NFE), FLOPs per volume (1 MAC = 2 FLOPs), time and peak memory per volume</td></tr>
+  <tr><td>Cost</td><td>Parameters, NFE, FLOPs per volume (PyTorch FLOP counter, 1 MAC = 2 FLOPs), time per volume (median network time of one evaluation over 20 runs × NFE, without data loading) and peak GPU memory. Ours and Med-DDPM at the median padded test size (48 × 176 × 224), cWDM at its own input size (224 × 224 × 160)</td></tr>
 </table>
 
-Sampling for evaluation: DDPM (η = 1) from t* = 225, five steps at t = 225, 169, 112, 56, 0, per-case noise seed
-1000 + case index.
+Sampling for evaluation: start from t* = 225 (noised, intensity-mapped source), five steps at t = 225, 169, 112, 56
+and 0 with the DDIM update at η = 1 (stochastic, like DDPM), the predicted clean image clipped to [−1, 1] at every step,
+and a fixed noise seed per case (1000 + case index). The prediction at t = 0 is the output.
 
 ### 6. Numbers and figures of the paper
 
