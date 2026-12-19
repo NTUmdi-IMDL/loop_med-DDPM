@@ -51,6 +51,9 @@ and one Euler step), 17.1 patches per volume on average. † Measured on an A100
 - Against a re-run of Med-DDPM with its own protocol (226 steps, 25.50 dB), our model had a higher PSNR in 98% of the
   test cases and a lower lesion MAE in 74% (paired Wilcoxon, p < 0.001 for both).
 - PSNR and SSIM were higher than those of Med-DDPM on all five scanners, including the two unseen ones.
+- Per case (seed 42), our model had a lower MAE and a higher PSNR and SSIM than each baseline in at least 102 of the
+  110 cases (p < 1e-14). Its lesion MAE was lower than that of Med-DDPM in 90 cases and that of AsynDiff in 68, and
+  similar to that of cWDM (p = 0.54).
 - Few steps alone do not explain the gain: Med-DDPM with five steps from its own start costs 24.8 TFLOPs and reaches
   25.67 dB and a lesion MAE of 0.296; our model was better in 85% of the cases for PSNR and 76% for lesion MAE
   (p < 1e-13).
@@ -80,7 +83,8 @@ the schedule gave better results, up to pure noise at t = 249. From pure noise, 
 <p align="center"><img src="assets/fig2_qualitative.png" alt="Two test cases" width="100%"></p>
 
 Two test cases, chosen by rule: the case whose PSNR is closest to the median (top) and the case with the most lesion
-voxels (bottom). Blue contour: lesion annotation. Numbers: PSNR of the volume.
+voxels (bottom). Blue contour: lesion annotation. Numbers: PSNR of the volume. Right: error maps of cWDM (best
+baseline) and ours.
 
 <p align="center"><img src="assets/fig3_cost_steps.png" alt="Cost and number of steps" width="55%"></p>
 
@@ -222,7 +226,7 @@ python tools/ablation_sampling.py          # validation sweep of the start step
 python tools/eval_noise_start.py           # test set with the final sampler (ours, no-loop ablation); validation steps
 python paper/merge_scores.py runs/paper     # final score table: ours from test_scores_noise.csv, Med-DDPM from test_scores.csv
 python paper/make_numbers.py runs/paper/test_scores_final.csv runs/paper/bench.csv paper/numbers.tex
-python paper/fig2_qualitative.py data/data_flair runs/paper/pred_ours_noise_s42 runs/paper/pred_meddpm runs/paper/test_scores_final.csv paper/fig2_qualitative.pdf
+python paper/fig2_qualitative.py data/data_flair runs/paper/pred_ours_noise_s42 runs/paper/pred_meddpm runs/paper/test_scores_final.csv paper/fig2_qualitative.pdf <pred_cwdm_dir> <pred_asyndiff_dir>
 python paper/fig3_cost_steps.py runs/paper/test_scores_final.csv runs/paper/bench.csv paper/fig3_cost_steps.pdf
 ```
 
