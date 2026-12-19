@@ -57,8 +57,10 @@ for name in ("Med-DDPM", "cWDM", "AsynDiff", "Ours"):
         cc = "\\AsynCost"
     else:
         tf = c.TFLOPs_per_volume
-        cc = f"{c.params_M:.1f} & {int(c.NFE)} & {tf:,.0f} & {c.sec_per_volume:.1f}" if name != "Ours" else \
-             f"\\textbf{{{c.params_M:.1f}}} & \\textbf{{{int(c.NFE)}}} & \\textbf{{{tf:.1f}}} & \\textbf{{{c.sec_per_volume:.2f}}}"
+        pmin = min(x.params_M for x in cost.values() if x is not None)
+        pm = f"\\textbf{{{c.params_M:.1f}}}" if abs(c.params_M - pmin) < 0.05 else f"{c.params_M:.1f}"
+        cc = f"{pm} & {int(c.NFE)} & {tf:,.0f} & {c.sec_per_volume:.1f}" if name != "Ours" else \
+             f"{pm} & \\textbf{{{int(c.NFE)}}} & \\textbf{{{tf:.1f}}} & \\textbf{{{c.sec_per_volume:.2f}}}"
     cells = [f(v[0], 4, abs(v[0] - best[0]) < 5e-5), f(v[1], 2, abs(v[1] - best[1]) < 5e-3),
              f(v[2], 3, abs(v[2] - best[2]) < 5e-4), f(v[3], 3, abs(v[3] - best[3]) < 5e-4)]
     if name == "Ours":

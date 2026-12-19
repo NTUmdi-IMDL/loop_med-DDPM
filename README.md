@@ -8,8 +8,8 @@ network on the whole volume. We reduce both the number of network evaluations (N
 The network operates on the coefficients of a single-level orthonormal 3D Haar transform, which halves each spatial
 dimension; because the transform is orthonormal, this is equivalent to diffusion on the Haar coefficients. A compact
 3D U-Net predicts the clean image, and a looped transformer, one block applied four times with shared weights,
-attends over all tokens at the 1/8 decoder scale. Sampling starts from a noised, intensity-mapped copy of the source
-image at t* = 225 and takes five steps. On T1W → FLAIR translation (MICCAI WMH 2017, 110 test scans), the model needs 0.22 s and 0.7 GiB per volume
+attends over all tokens at the 1/8 decoder scale. Sampling starts from Gaussian noise and takes five steps; the start
+and the number of steps were fixed on the validation scans. On T1W → FLAIR translation (MICCAI WMH 2017, 110 test scans), the model needs 0.22 s and 0.7 GiB per volume
 on a consumer GPU.
 
 <p align="center"><img src="assets/fig1_overview.png" alt="Overview of the model" width="100%"></p>
@@ -39,29 +39,34 @@ FLAIR in units of its 95th percentile. Ours: mean ± SD over three training seed
 <table>
   <tr><th width="150" align="left">Method</th><th width="80" align="center">Params (M)</th><th width="60" align="center">NFE</th><th width="80" align="center">TFLOPs</th><th width="80" align="center">Time (s)</th><th width="110" align="center">MAE ↓</th><th width="110" align="center">PSNR (dB) ↑</th><th width="110" align="center">SSIM ↑</th><th width="110" align="center">Lesion MAE ↓</th></tr>
   <tr><td align="left">Med&#8209;DDPM</td><td align="center">39.8</td><td align="center">226</td><td align="center">1,119</td><td align="center">48.7</td><td align="center">0.1146</td><td align="center">25.53</td><td align="center">0.705</td><td align="center">0.254</td></tr>
-  <tr><td align="left">cWDM</td><td align="center">20.4</td><td align="center">1000</td><td align="center">1,827</td><td align="center">109.8</td><td align="center">0.1114</td><td align="center">25.76</td><td align="center">0.721</td><td align="center"><b>0.206</b></td></tr>
-  <tr><td align="left">AsynDiff</td><td align="center" colspan="4">not measured</td><td align="center">0.1180</td><td align="center">25.23</td><td align="center">0.686</td><td align="center">0.229</td></tr>
-  <tr><td align="left"><b>Ours</b></td><td align="center"><b>22.3</b></td><td align="center"><b>5</b></td><td align="center"><b>5.5</b></td><td align="center"><b>0.22</b></td><td align="center"><b>0.1000</b> ± 0.0004</td><td align="center"><b>26.45</b> ± 0.03</td><td align="center"><b>0.746</b> ± 0.0005</td><td align="center">0.208 ± 0.004</td></tr>
+  <tr><td align="left">cWDM</td><td align="center"><b>20.4</b></td><td align="center">1000</td><td align="center">1,827</td><td align="center">109.8</td><td align="center">0.1114</td><td align="center">25.76</td><td align="center">0.721</td><td align="center">0.206</td></tr>
+  <tr><td align="left">AsynDiff</td><td align="center">365.3</td><td align="center">154*</td><td align="center">232</td><td align="center">19.0†</td><td align="center">0.1180</td><td align="center">25.23</td><td align="center">0.686</td><td align="center">0.229</td></tr>
+  <tr><td align="left"><b>Ours</b></td><td align="center">22.3</td><td align="center"><b>5</b></td><td align="center"><b>5.5</b></td><td align="center"><b>0.22</b></td><td align="center"><b>0.0993</b> ± 0.0004</td><td align="center"><b>26.49</b> ± 0.03</td><td align="center"><b>0.748</b> ± 0.0003</td><td align="center"><b>0.204</b> ± 0.005</td></tr>
 </table>
 
+\* AsynDiff runs a 3D vision transformer on overlapping 80³ patches: nine network evaluations per patch (four Heun steps
+and one Euler step), 17.1 patches per volume on average. † Measured on an A100 GPU.
+
 - Peak inference memory: 0.7 GiB (Med-DDPM 3.0 GiB, cWDM 1.6 GiB).
-- Against a re-run of Med-DDPM with the same protocol (25.50 dB), our model had a higher PSNR in 99% of the test cases
-  and a lower lesion MAE in 73% (paired Wilcoxon, p < 0.001 for both).
+- Against a re-run of Med-DDPM with its own protocol (226 steps, 25.50 dB), our model had a higher PSNR in 98% of the
+  test cases and a lower lesion MAE in 74% (paired Wilcoxon, p < 0.001 for both).
 - PSNR and SSIM were higher than those of Med-DDPM on all five scanners, including the two unseen ones.
 
 **Effect of the looped transformer.** The same model without the loop (`--place none`, 21.5M parameters, same seeds):
 
 <table>
   <tr><th width="150" align="left">Model</th><th width="110" align="center">MAE ↓</th><th width="110" align="center">PSNR (dB) ↑</th><th width="110" align="center">SSIM ↑</th><th width="110" align="center">Lesion MAE ↓</th><th width="120" align="center">GFLOPs / NFE</th></tr>
-  <tr><td align="left">Without the loop</td><td align="center">0.1014</td><td align="center">26.36</td><td align="center">0.743</td><td align="center">0.211</td><td align="center">1,041</td></tr>
-  <tr><td align="left"><b>With the loop</b></td><td align="center"><b>0.1000</b></td><td align="center"><b>26.45</b></td><td align="center"><b>0.746</b></td><td align="center"><b>0.208</b></td><td align="center">1,097</td></tr>
+  <tr><td align="left">Without the loop</td><td align="center">0.1008</td><td align="center">26.40</td><td align="center">0.744</td><td align="center">0.208</td><td align="center">1,041</td></tr>
+  <tr><td align="left"><b>With the loop</b></td><td align="center"><b>0.0993</b></td><td align="center"><b>26.49</b></td><td align="center"><b>0.748</b></td><td align="center"><b>0.204</b></td><td align="center">1,097</td></tr>
 </table>
 
-With the loop, PSNR, SSIM and MAE were better in 80%, 87% and 86% of the test cases (paired Wilcoxon on case means over
-the three seeds, p < 1e-10) and for each seed. The lesion MAE difference was not significant (p = 0.08).
+With the loop, PSNR, SSIM and MAE were better in 81%, 87% and 86% of the test cases (paired Wilcoxon on case means over
+the three seeds, p < 1e-10) and for each seed. The lesion MAE difference was not significant (p = 0.07). This ablation
+removes the loop together with its auxiliary loss.
 
-**Number of steps.** Fixed on the six validation cases before testing (mean of three seeds): lesion MAE 0.220 (1 step),
-0.193 (5 steps), 0.192 (25 steps); PSNR 27.84, 27.52, 26.98 dB.
+**Start and number of steps.** Fixed on the six validation cases before testing (mean of three seeds). Starting later in
+the schedule gave better results, up to pure noise at t = 249. From pure noise, the lesion MAE was 0.206 (1 step),
+0.192 (5 steps) and 0.192 (25 steps); the PSNR 27.90, 27.55 and 27.00 dB.
 
 **cWDM cost.** We used a base width of 32 (20.4M parameters, 1.83 TFLOPs per evaluation). The official width of 64 has
 81.5M parameters and 7.17 TFLOPs per evaluation at the same input size, so the table understates its cost.
@@ -200,16 +205,22 @@ re-runs Med-DDPM on the test set. The image metrics:
   <tr><td>Cost</td><td>Parameters, NFE, FLOPs per volume (PyTorch FLOP counter, 1 MAC = 2 FLOPs), time per volume (median network time of one evaluation over 20 runs × NFE, without data loading) and peak GPU memory. Ours and Med-DDPM at the median padded test size (48 × 176 × 224), cWDM at its own input size (224 × 224 × 160)</td></tr>
 </table>
 
-Sampling for evaluation: start from t* = 225 (noised, intensity-mapped source), five steps at t = 225, 169, 112, 56
-and 0 with the DDIM update at η = 1 (stochastic, like DDPM), the predicted clean image clipped to [−1, 1] at every step,
-and a fixed noise seed per case (1000 + case index). The prediction at t = 0 is the output.
+Sampling for evaluation: start from pure Gaussian noise at t = 249 (the last step of the schedule, ᾱ < 1e-7), five
+steps at t = 249, 187, 124, 62 and 0 with the DDIM update at η = 1 (stochastic, like DDPM), the predicted clean image
+clipped to [−1, 1] at every step, and a fixed noise seed per case (1000 + case index). The prediction at t = 0 is the
+output. Med-DDPM is sampled with its own protocol: 226 steps from t = 225, starting from a noised copy of the source
+mapped to FLAIR intensities ([`prep/iso_wmh.json`](prep/iso_wmh.json)).
 
 ### 6. Numbers and figures of the paper
 
 ```bash
-python paper/make_numbers.py runs/paper/test_scores.csv runs/paper/bench.csv paper/numbers.tex
-python paper/fig2_qualitative.py data/data_flair runs/paper paper/fig2_qualitative.pdf
-python paper/fig3_cost_steps.py runs/paper/test_scores.csv runs/paper/bench.csv paper/fig3_cost_steps.pdf
+python tools/paper_eval.py                 # Med-DDPM re-run, cost benchmark
+python tools/ablation_sampling.py          # validation sweep of the start step
+python tools/eval_noise_start.py           # test set with the final sampler (ours, no-loop ablation); validation steps
+python paper/merge_scores.py runs/paper     # final score table: ours from test_scores_noise.csv, Med-DDPM from test_scores.csv
+python paper/make_numbers.py runs/paper/test_scores_final.csv runs/paper/bench.csv paper/numbers.tex
+python paper/fig2_qualitative.py data/data_flair runs/paper/pred_ours_noise_s42 runs/paper/pred_meddpm runs/paper/test_scores_final.csv paper/fig2_qualitative.pdf
+python paper/fig3_cost_steps.py runs/paper/test_scores_final.csv runs/paper/bench.csv paper/fig3_cost_steps.pdf
 ```
 
 The image metrics of cWDM and AsynDiff, and of Med-DDPM in Table I, are the values of the shared WMH evaluation table
@@ -223,7 +234,10 @@ The image metrics of cWDM and AsynDiff, and of Med-DDPM in Table I, are the valu
   <tr><td><code>loopddpm/loop_net.py</code></td><td>Wavelet U-Net with the step-aware looped transformer</td></tr>
   <tr><td><code>loopddpm/looped_unet.py</code></td><td>Transformer block and 3D sinusoidal position code</td></tr>
   <tr><td><code>prep/</code></td><td>Download, preprocessing, split and intensity mapping</td></tr>
-  <tr><td><code>tools/paper_eval.py</code></td><td>Test-set evaluation and cost measurement</td></tr>
+  <tr><td><code>tools/paper_eval.py</code></td><td>Metrics, Med-DDPM re-run and cost measurement</td></tr>
+  <tr><td><code>tools/eval_noise_start.py</code></td><td>Test-set evaluation with the final sampler (pure-noise start)</td></tr>
+  <tr><td><code>tools/ablation_sampling.py</code>, <code>tools/eval_runs.py</code></td><td>Validation sweep of the start step; evaluation of ablation runs</td></tr>
+  <tr><td><code>tools/downstream/</code></td><td>Downstream WMH segmentation with nnU-Net and the official challenge metrics</td></tr>
   <tr><td><code>paper/</code></td><td>Numbers and figures of the paper</td></tr>
   <tr><td><code>checkpoints/</code></td><td>Trained weights (Git LFS)</td></tr>
   <tr><td><code>scripts/</code></td><td>Checkpoint set-up and the full pipeline</td></tr>
