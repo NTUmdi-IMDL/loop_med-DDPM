@@ -51,6 +51,9 @@ and one Euler step), 17.1 patches per volume on average. † Measured on an A100
 - Against a re-run of Med-DDPM with its own protocol (226 steps, 25.50 dB), our model had a higher PSNR in 98% of the
   test cases and a lower lesion MAE in 74% (paired Wilcoxon, p < 0.001 for both).
 - PSNR and SSIM were higher than those of Med-DDPM on all five scanners, including the two unseen ones.
+- Few steps alone do not explain the gain: Med-DDPM with five steps from its own start costs 24.8 TFLOPs and reaches
+  25.67 dB and a lesion MAE of 0.296; our model was better in 85% of the cases for PSNR and 76% for lesion MAE
+  (p < 1e-13).
 
 **Effect of the looped transformer.** The same model without the loop (`--place none`, 21.5M parameters, same seeds):
 
