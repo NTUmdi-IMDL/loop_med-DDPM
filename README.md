@@ -58,17 +58,23 @@ and one Euler step), 17.1 patches per volume on average. † Measured on an A100
   25.67 dB and a lesion MAE of 0.296; our model was better in 85% of the cases for PSNR and 76% for lesion MAE
   (p < 1e-13).
 
-**Effect of the looped transformer.** The same model without the loop (`--place none`, 21.5M parameters, same seeds):
+**Ablation of the loop module.** Each part of the module removed in turn, three seeds each, same protocol:
 
 <table>
-  <tr><th width="150" align="left">Model</th><th width="110" align="center">MAE ↓</th><th width="110" align="center">PSNR (dB) ↑</th><th width="110" align="center">SSIM ↑</th><th width="110" align="center">Lesion MAE ↓</th><th width="120" align="center">GFLOPs / NFE</th></tr>
-  <tr><td align="left">Without the loop</td><td align="center">0.1008</td><td align="center">26.40</td><td align="center">0.744</td><td align="center">0.208</td><td align="center">1,041</td></tr>
-  <tr><td align="left"><b>With the loop</b></td><td align="center"><b>0.0993</b></td><td align="center"><b>26.49</b></td><td align="center"><b>0.748</b></td><td align="center"><b>0.204</b></td><td align="center">1,097</td></tr>
+  <tr><th width="230" align="left">Variant</th><th width="90" align="center">MAE ↓</th><th width="100" align="center">PSNR (dB) ↑</th><th width="90" align="center">SSIM ↑</th><th width="100" align="center">Lesion MAE ↓</th><th width="110" align="center">GFLOPs / NFE</th></tr>
+  <tr><td align="left"><b>Full model</b> (R = 4)</td><td align="center"><b>0.0993</b></td><td align="center"><b>26.49</b></td><td align="center"><b>0.748</b></td><td align="center"><b>0.204</b></td><td align="center">1,097</td></tr>
+  <tr><td align="left">Block applied once (<code>--loops 1</code>)</td><td align="center">0.1000</td><td align="center">26.45</td><td align="center">0.747</td><td align="center">0.207</td><td align="center">1,055</td></tr>
+  <tr><td align="left">No auxiliary loss (<code>--aux-weight 0</code>)</td><td align="center">0.1015</td><td align="center">26.37</td><td align="center">0.743</td><td align="center">0.216</td><td align="center">1,097</td></tr>
+  <tr><td align="left">No loop module (<code>--place none</code>)</td><td align="center">0.1008</td><td align="center">26.40</td><td align="center">0.744</td><td align="center">0.208</td><td align="center">1,041</td></tr>
 </table>
 
-With the loop, PSNR, SSIM and MAE were better in 81%, 87% and 86% of the test cases (paired Wilcoxon on case means over
-the three seeds, p < 1e-10) and for each seed. The lesion MAE difference was not significant (p = 0.07). This ablation
-removes the loop together with its auxiliary loss.
+Paired Wilcoxon tests on case means over the three seeds (110 test cases):
+
+- No loop module: the full model had better PSNR, SSIM and MAE in 81%, 87% and 86% of the cases (p < 1e-10) and for
+  each seed; lesion MAE p = 0.07.
+- No auxiliary loss: the full model was better on all four metrics in 74–87% of the cases (p < 1e-7) and for each seed.
+- Block applied once: looping it four times was better in 60–66% of the cases for MAE, PSNR and SSIM (p < 0.005);
+  lesion MAE p = 0.06.
 
 **Start and number of steps.** Fixed on the six validation cases before testing (mean of three seeds). Starting later in
 the schedule gave better results, up to pure noise at t = 249. From pure noise, the lesion MAE was 0.206 (1 step),
@@ -89,7 +95,7 @@ baseline) and ours.
 <p align="center"><img src="assets/fig3_cost_steps.png" alt="Cost and number of steps" width="55%"></p>
 
 (a) PSNR versus computation per volume. (b, c) PSNR and lesion MAE versus the number of sampling steps. One step gives
-the highest PSNR but fades the lesions; five steps recover most of the lesion accuracy.
+the highest PSNR but also the highest lesion MAE; five steps lower the lesion MAE from 0.220 to 0.204.
 
 </details>
 
