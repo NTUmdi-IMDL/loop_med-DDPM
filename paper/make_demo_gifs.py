@@ -1,7 +1,8 @@
-"""Animated demo for the README: sagittal, coronal and axial slices swept through one WMH test case
-(input T1, real FLAIR, our prediction, absolute error).
+"""Animated demo for the README: sagittal, coronal and axial slices swept through one test case
+(input T1, real target, our prediction, absolute error).
 Usage: python paper/make_demo_gifs.py <data_root> <pred_dir> <case> <out_dir> [prefix]
-<pred_dir>/<case>.npy is a prediction written by tools/paper_eval.py (e.g. runs/paper/pred_ours_s42)."""
+WMH (default prefix t1w2flair): <pred_dir>/<case>.npy written by tools/paper_eval.py (e.g. runs/paper/pred_ours_s42).
+BraTS (prefix t1w2t1ce): <pred_dir>/<case>.npy written by brats/eval.py --save."""
 import sys
 from pathlib import Path
 import numpy as np
@@ -17,12 +18,16 @@ D = root / "prep" / "test"
 L = lambda k: np.load(D / k / f"{case}.npy").astype(np.float32)
 src, tgt, m = L("src"), L("tgt"), L("mask") > 0
 pred = np.load(pred_dir / f"{case}.npy").astype(np.float32)
-u = lambda v: (np.clip(v, -1, 1) + 1) / 2 * 3          # FLAIR in P95 units, as in the evaluation
-ZS = 3.0                                               # slice spacing (mm); in-plane is 1 mm
+BRATS = prefix.startswith("t1w2t1ce")
+SCALE, TOP, ETOP = (1, 1.0, 0.5) if BRATS else (3, 1.3, 0.8)   # intensity range of the evaluation; upper display limits
+u = lambda v: (np.clip(v, -1, 1) + 1) / 2 * SCALE      # WMH: FLAIR in P95 units; BraTS: [0, 1]
+ZS = 1.0 if BRATS else 3.0                             # slice spacing (mm); in-plane is 1 mm
+if BRATS:                                              # BraTS stores y from anterior to posterior
+    src, tgt, m, pred = (v[:, ::-1] for v in (src, tgt, m, pred))
 H, N, PANEL = 168, 150, 170                            # gif height, frames, panel width
 
-vols = {"input": ((src + 1) / 2, "gray", 0, 1), "real": (u(tgt) * m, "gray", 0, 1.3),
-        "ours": (u(pred) * m, "gray", 0, 1.3), "error": (np.abs(u(pred) - u(tgt)) * m, "inferno", 0, 0.8)}
+vols = {"input": ((src + 1) / 2, "gray", 0, 1), "real": (u(tgt) * m, "gray", 0, TOP),
+        "ours": (u(pred) * m, "gray", 0, TOP), "error": (np.abs(u(pred) - u(tgt)) * m, "inferno", 0, ETOP)}
 xs, ys, zs = (np.where(m.any(axis=tuple(j for j in range(3) if j != i)))[0] for i in range(3))
 rng = [np.linspace(a.min(), a.max(), N).round().astype(int) for a in (xs, ys, zs)]
 
