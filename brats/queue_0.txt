@@ -1,0 +1,10 @@
+# <name> | <options of train.py>
+base_s42    | --seed 42
+base_s43    | --seed 43
+base_s44    | --seed 44
+noloop_s42  | --place none --seed 42
+noloop_s43  | --place none --seed 43
+noloop_s44  | --place none --seed 44
+R1_s42      | --loops 1 --seed 42
+aux0_s42    | --aux-weight 0 --seed 42
+nohaar_s42  | --no-wave --seed 42
